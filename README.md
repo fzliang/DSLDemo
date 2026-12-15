@@ -14,6 +14,8 @@ let {
   toJsonObj,
   runJson,
   runJsonObj,
+  compileDSL,
+  compileJson,
 } = require("./dist/bundle.js");
 
 const dsl =
@@ -28,4 +30,9 @@ runJson(json, { s: "ios", sv: "13.0.1" });
 
 const jsonObj = toJsonObj(dsl);
 runJsonObj(jsonObj, { s: "ios", sv: "13.0.1" });
+
+// 解析一次，多次执行。另支持 !、true/false、===、satisfies，规则可以换行
+const run = compileDSL('(s == "ios" && sv satisfies "^13.0.0") || !(s == "web")');
+run({ s: "ios", sv: "13.2.0" });
+compileJson(toJson('(s == "ios"\n && sv >= "13.0.0")'))({ s: "ios", sv: "13.0.0" });
 ```

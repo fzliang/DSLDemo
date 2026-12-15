@@ -1,4 +1,7 @@
 export const CharacterCodes = {
+  tab: 0x09,
+  lineFeed: 0x0A,
+  carriageReturn: 0x0D,
   space: 0x0020,   // " "
 
   _: 0x5F,
@@ -47,9 +50,12 @@ export const SyntaxKind = {
   ExclamationEqualsToken: 'ExclamationEqualsToken',
   EqualsEqualsEqualsToken: 'EqualsEqualsEqualsToken',
   ExclamationEqualsEqualsToken: 'ExclamationEqualsEqualsToken',
+  ExclamationToken: 'ExclamationToken',
+  SatisfiesToken: 'SatisfiesToken',
 
   StringLiteral: 'StringLiteral',
   NumericLiteral: 'NumericLiteral',
+  BooleanLiteral: 'BooleanLiteral',
 
   AmpersandAmpersandToken: 'AmpersandAmpersandToken',
   BarBarToken: 'BarBarToken',
@@ -59,26 +65,16 @@ export const SyntaxKind = {
 
   ParenExpression: 'ParenExpression',
   BinaryExpression: 'BinaryExpression',
+  PrefixUnaryExpression: 'PrefixUnaryExpression',
 
   Missing: 'Missing'
 }
 
-var textToToken = {
-  "<": SyntaxKind.LessThanToken,
-  ">": SyntaxKind.GreaterThanToken,
-  "<=": SyntaxKind.LessThanEqualsToken,
-  ">=": SyntaxKind.GreaterThanEqualsToken,
-  "==": SyntaxKind.EqualsEqualsToken,
-  "!=": SyntaxKind.ExclamationEqualsToken,
-  "===": SyntaxKind.EqualsEqualsEqualsToken,
-  "!==": SyntaxKind.ExclamationEqualsEqualsToken,
-  "&&": SyntaxKind.AmpersandAmpersandToken,
-  "||": SyntaxKind.BarBarToken,
-};
-
-
 function isWhiteSpace(ch) {
-  return ch === CharacterCodes.space;
+  return ch === CharacterCodes.space
+    || ch === CharacterCodes.tab
+    || ch === CharacterCodes.lineFeed
+    || ch === CharacterCodes.carriageReturn;
 }
 
 function isDigit(ch) {
@@ -87,6 +83,7 @@ function isDigit(ch) {
 
 function isIdentifierStart(ch) {
   return ch >= CharacterCodes.A && ch <= CharacterCodes.Z || ch >= CharacterCodes.a && ch <= CharacterCodes.z
+    || ch === CharacterCodes._ || ch === CharacterCodes.$
 }
 
 function isIdentifierPart(ch) {
@@ -144,13 +141,11 @@ export function createScanner(text, onError) {
   }
 
   function getIdentifierToken() {
-    let len = tokenValue.length;
-    if (len >= 2 && len <= 11) {
-      let ch = tokenValue.charCodeAt(0);
-      if (ch >= CharacterCodes.a && ch <= CharacterCodes.z && hasOwnProperty.call(textToToken, tokenValue)) {
-        return token = textToToken[tokenValue]
-      }
-      return token = SyntaxKind.Identifier
+    if (tokenValue === "true" || tokenValue === "false") {
+      return token = SyntaxKind.BooleanLiteral;
+    }
+    if (tokenValue === "satisfies") {
+      return token = SyntaxKind.SatisfiesToken;
     }
     return token = SyntaxKind.Identifier;
   }
@@ -163,12 +158,12 @@ export function createScanner(text, onError) {
         return token = SyntaxKind.EndOfFileToken
       }
       let ch = text.charCodeAt(pos);
+      if (isWhiteSpace(ch)) {
+        pos++;
+        continue;
+      }
       switch (ch) {
-        case CharacterCodes.space:
-          pos++;
-          continue;
-
-        // !=, !==
+        // !, !=, !==
         case CharacterCodes.exclamation:
           if (text.charCodeAt(pos + 1) === CharacterCodes.equals) {
             if (text.charCodeAt(pos + 2) === CharacterCodes.equals) {
@@ -176,8 +171,7 @@ export function createScanner(text, onError) {
             }
             return pos += 2, token = SyntaxKind.ExclamationEqualsToken;
           }
-          error('只支持!=, !==')
-          return pos++, token = SyntaxKind.Unknown;
+          return pos++, token = SyntaxKind.ExclamationToken;
 
         // ", '
         case CharacterCodes.doubleQuote:
@@ -254,10 +248,6 @@ export function createScanner(text, onError) {
             while (pos < len && isIdentifierPart(ch = text.charCodeAt(pos))) pos++;
             tokenValue = text.substring(tokenPos, pos);
             return token = getIdentifierToken();
-          }
-          else if (isWhiteSpace(ch)) {
-            pos++;
-            continue;
           }
           error('非法字符');
           return pos++, token = SyntaxKind.Unknown;
