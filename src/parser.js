@@ -1,21 +1,10 @@
 import { createScanner, SyntaxKind } from "./scanner";
 
-let objectAllocator = {
-  getNodeConstructor: kind => {
-    function Node() {
-    }
-    Node.prototype = {
-      kind: kind,
-      parent: undefined,
-    };
-    return Node;
-  }
-}
-
 function createNode(kind) {
-  const nodeConstructor = objectAllocator.getNodeConstructor(kind)
-  var node = new nodeConstructor();
-  return node;
+  return {
+    kind: kind,
+    parent: undefined,
+  };
 }
 
 function makeBinaryExpression(left, operator, right) {
@@ -75,8 +64,15 @@ export function createParser(text, onError = () => { }) {
       nextToken();
       return true;
     }
-    error('parseExpected', t);
+    error("期望 " + t);
     return false;
+  }
+
+  function parseBooleanLiteral() {
+    const node = createNode(SyntaxKind.BooleanLiteral);
+    node.value = scanner.getTokenValue() === "true";
+    nextToken();
+    return node;
   }
 
   function parseLiteralNode() {
@@ -94,6 +90,8 @@ export function createParser(text, onError = () => { }) {
       case SyntaxKind.NumericLiteral:
       case SyntaxKind.StringLiteral:
         return parseLiteralNode();
+      case SyntaxKind.BooleanLiteral:
+        return parseBooleanLiteral();
       case SyntaxKind.OpenParenToken:
         return parseParenExpression();
       default:
@@ -106,6 +104,13 @@ export function createParser(text, onError = () => { }) {
   }
 
   function parseUnaryExpression() {
+    if (token === SyntaxKind.ExclamationToken) {
+      const node = createNode(SyntaxKind.PrefixUnaryExpression);
+      node.operator = token;
+      nextToken();
+      node.operand = parseUnaryExpression();
+      return node;
+    }
     return parsePrimaryExpression();
   }
 
@@ -132,6 +137,7 @@ export function createParser(text, onError = () => { }) {
       case SyntaxKind.GreaterThanToken:
       case SyntaxKind.LessThanEqualsToken:
       case SyntaxKind.GreaterThanEqualsToken:
+      case SyntaxKind.SatisfiesToken:
         return 4;
     }
     return undefined;
@@ -164,7 +170,11 @@ export function createParser(text, onError = () => { }) {
     // 开始扫描
     nextToken();
 
-    return parseExpression();
+    const expression = parseExpression();
+    if (token !== SyntaxKind.EndOfFileToken) {
+      error("存在多余的标记");
+    }
+    return expression;
   }
 
   return {
